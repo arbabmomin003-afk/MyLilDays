@@ -1,0 +1,12 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {fresh,validate,summary,dayBounds,shiftDay,localDay,age,csv,demo,latest} from './core.mjs';
+const day='2026-12-01', [start,end]=dayBounds(day);const r=(type,kind,time,extra={})=>({id:Math.random().toString(),type,kind,time,note:'',...extra});
+test('mixed diaper counts once as change and in each wet/dirty total',()=>{let s=summary([r('diaper','Mixed',start+1000)],day);assert.deepEqual([s.wet,s.dirty,s.diapers],[1,1,1])});
+test('bottle volume excludes solids and nursing',()=>{let s=summary([r('feed','Bottle (formula)',start+1000,{amount:120}),r('feed','Solids',start+1000,{amount:30}),r('feed','Breastfeeding — left',start+2000,{duration:12})],day);assert.deepEqual([s.ml,s.nursing,s.feedCount],[120,12,3])});
+test('sleep across midnight apportions to each local day',()=>{let rows=[r('sleep','Night sleep',end-30*60000,{duration:120})];assert.equal(summary(rows,day,end+100*60000).sleep,30);assert.equal(summary(rows,shiftDay(day,1),end+100*60000).sleep,90)});
+test('overlapping sleep does not double count',()=>{let rows=[r('sleep','Nap',start,{duration:90}),r('sleep','Nap',start+60*60000,{duration:60})];assert.equal(summary(rows,day,end).sleep,120)});
+test('future sleep is not counted',()=>{assert.equal(summary([r('sleep','Nap',start+100000,{duration:60})],day,start).sleep,0)});
+test('malformed and duplicate backup rejected',()=>{let s=fresh();s.records=[r('feed','Bottle (formula)',start,{amount:-1})];assert.throws(()=>validate(s));let t=r('note','Note',start);s.records=[t,t];assert.throws(()=>validate(s));assert.throws(()=>validate({}))});
+test('valid demo backup round trips',()=>{let s=demo();assert.equal(validate(JSON.parse(JSON.stringify(s))).records.length,s.records.length)});
+test('CSV protects formula-like text and escapes quotes',()=>{let t=r('note','note',start,{note:'=SUM(1,2) "x"'});assert.ok(csv([t]).includes("'=SUM(1,2)"));assert.ok(csv([t]).includes('""x""'))});
+test('date shifts and age are local calendar based',()=>{assert.equal(shiftDay('2026-12-31',1),'2027-01-01');assert.equal(age('2026-10-02',new Date('2026-12-01T12:00:00')), '1 month old')});
+test('latest excludes future records',()=>{assert.equal(latest([r('vaccine','Appointment noted',Date.now()+86400000)],'vaccine'),undefined)});
